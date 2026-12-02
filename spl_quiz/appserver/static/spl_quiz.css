@@ -63,19 +63,6 @@ body.spl-quiz-preload-dismissed .preload {
   box-sizing: border-box;
 }
 
-/* Shown only before JS loads (replaced by buildUi) */
-#spl-quiz-root .sl-bootstrap-hint, #spl-quiz-edit-root .sl-bootstrap-hint {
-  padding: 0.75rem 1rem;
-  background: var(--sl-warn-bg);
-  border: 1px solid var(--sl-warn-border);
-  border-radius: 8px;
-  font-size: 14px;
-}
-#spl-quiz-root .sl-bootstrap-hint ul, #spl-quiz-edit-root .sl-bootstrap-hint ul {
-  margin: 0.5rem 0 0 1.1rem;
-  padding: 0;
-}
-
 #spl-quiz-root .sl-header, #spl-quiz-edit-root .sl-header {
   margin-bottom: 1rem;
 }
@@ -99,12 +86,6 @@ body.spl-quiz-preload-dismissed .preload {
   padding: 0.75rem 0;
   font-size: 0.875rem;
   color: var(--sl-muted, #64748b);
-}
-
-#spl-quiz-root .sl-header-actions, #spl-quiz-edit-root .sl-header-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
 }
 
 #spl-quiz-root .sl-banner, #spl-quiz-edit-root .sl-banner {
@@ -275,19 +256,6 @@ body.spl-quiz-preload-dismissed .preload {
   border-radius: 8px;
 }
 
-/* Inline inside extract sample (prefer span over code vs Splunk defaults) */
-#spl-quiz-root .sl-extract-sample .sl-extract-inline,
-#spl-quiz-edit-root .sl-extract-sample .sl-extract-inline {
-  font-family: ui-monospace, "Cascadia Code", "SF Mono", Menlo, monospace;
-  font-size: 0.9em;
-  font-weight: 500;
-  color: var(--sl-editor-fg);
-  background: transparent !important;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-}
-
 /* Compat: old statement markup with code still contained in box */
 #spl-quiz-root #sl-statement .sl-extract-sample .sl-extract-sample-text code,
 #spl-quiz-edit-root .sl-statement .sl-extract-sample .sl-extract-sample-text code,
@@ -384,9 +352,7 @@ body.spl-quiz-preload-dismissed .preload {
 }
 
 #spl-quiz-root button.sl-btn,
-#spl-quiz-edit-root button.sl-btn,
-#spl-quiz-root label.sl-btn.sl-file-label,
-#spl-quiz-edit-root label.sl-btn.sl-file-label {
+#spl-quiz-edit-root button.sl-btn {
   cursor: pointer;
   border: 1px solid var(--sl-border);
   background: #2a3038;
@@ -398,9 +364,7 @@ body.spl-quiz-preload-dismissed .preload {
 }
 
 #spl-quiz-root button.sl-btn:hover,
-#spl-quiz-edit-root button.sl-btn:hover,
-#spl-quiz-root label.sl-btn.sl-file-label:hover,
-#spl-quiz-edit-root label.sl-btn.sl-file-label:hover {
+#spl-quiz-edit-root button.sl-btn:hover {
   border-color: #4a5568;
   background: #323842;
 }
@@ -507,24 +471,6 @@ body.spl-quiz-preload-dismissed .preload {
   margin: 0.5rem 0 0;
 }
 
-#spl-quiz-root .sl-spinner, #spl-quiz-edit-root .sl-spinner {
-  display: inline-block;
-  width: 1rem;
-  height: 1rem;
-  border: 2px solid #3d4450;
-  border-top-color: var(--sl-accent);
-  border-radius: 50%;
-  animation: sl-spin 0.7s linear infinite;
-  vertical-align: middle;
-  margin-right: 0.35rem;
-}
-
-@keyframes sl-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 #spl-quiz-root .sl-input, #spl-quiz-edit-root .sl-input,
 #spl-quiz-root .sl-textarea, #spl-quiz-edit-root .sl-textarea {
   width: 100%;
@@ -561,23 +507,6 @@ body.spl-quiz-preload-dismissed .preload {
   background: #2a1c1c;
 }
 
-#spl-quiz-root .sl-file-label, #spl-quiz-edit-root .sl-file-label {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  cursor: pointer;
-  margin: 0;
-}
-
-#spl-quiz-root .sl-file-label input[type="file"], #spl-quiz-edit-root .sl-file-label input[type="file"] {
-  position: absolute;
-  width: 0.1px;
-  height: 0.1px;
-  opacity: 0;
-  overflow: hidden;
-  z-index: -1;
-}
-
 /* Bulk import: hide real file input; open via #sl-editor-import-btn click */
 #spl-quiz-root .sl-editor-import-file-input,
 #spl-quiz-edit-root .sl-editor-import-file-input {
@@ -590,57 +519,6 @@ body.spl-quiz-preload-dismissed .preload {
   margin: 0;
   padding: 0;
   border: 0;
-}
-
-#spl-quiz-root .sl-modal, #spl-quiz-edit-root .sl-modal {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 10000;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-}
-
-#spl-quiz-root .sl-modal.visible, #spl-quiz-edit-root .sl-modal.visible {
-  display: flex;
-}
-
-#spl-quiz-root .sl-modal-backdrop, #spl-quiz-edit-root .sl-modal-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.65);
-}
-
-#spl-quiz-root .sl-modal-dialog, #spl-quiz-edit-root .sl-modal-dialog {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  max-width: 720px;
-  max-height: min(92vh, 900px);
-  display: flex;
-  flex-direction: column;
-  background: var(--sl-surface);
-  border-radius: 12px;
-  border: 1px solid var(--sl-border);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
-  overflow: hidden;
-}
-
-#spl-quiz-root .sl-modal-head, #spl-quiz-edit-root .sl-modal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
-  font-weight: 600;
-  border-bottom: 1px solid var(--sl-border);
-  background: linear-gradient(180deg, #2c3138 0%, #252a31 100%);
-}
-
-#spl-quiz-root .sl-modal-body, #spl-quiz-edit-root .sl-modal-body {
-  padding: 1rem;
-  overflow: auto;
 }
 
 #spl-quiz-root .sl-modal-note, #spl-quiz-edit-root .sl-modal-note {

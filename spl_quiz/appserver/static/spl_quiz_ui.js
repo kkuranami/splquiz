@@ -4,8 +4,9 @@
 require(["jquery"], function ($) {
   "use strict";
 
+  /** SearchManager / REST namespace: bundled transforms and lookups only resolve in this app context. */
   var SPL_QUIZ_APP_ID = "spl_quiz";
-  var SPL_QUIZ_BUNDLE = "0.1.1";
+  var SPL_QUIZ_BUNDLE = "0.1.4";
   /** transforms.conf user lookup name (CSV basename) */
   var SPL_QUIZ_LOOKUP_USER = "spl_quiz_user_problems";
   /** Sample-problems lookup (same wide CSV columns as SPL_QUIZ_LOOKUP_USER) */
@@ -215,21 +216,31 @@ require(["jquery"], function ($) {
     return { el: nodes[pickedIndex], index: pickedIndex, total: nodes.length, fallback: false };
   }
 
+  /** Root descriptors: element id, legacy class selector, and diagnostic label. */
+  var QUIZ_ROOT_SPEC = {
+    kind: "quiz",
+    id: "spl-quiz-root",
+    legacySelector: ".spl-quiz-exercise-sample, .spl-quiz-exercise-user, .spl-quiz-exercise",
+  };
+  var EDIT_ROOT_SPEC = {
+    kind: "edit",
+    id: "spl-quiz-edit-root",
+    legacySelector: ".spl-quiz-edit-root",
+  };
+
   /**
    * Fallback for legacy DOM without id / single match.
    * Walks shadow roots too.
    */
-  function findQuizRootLegacyInSubtree(rootNode) {
+  function findRootLegacyInSubtree(rootNode, spec) {
     if (!rootNode) return null;
     try {
-      var byId = getElementByIdInDocumentDeep(rootNode, "spl-quiz-root");
+      var byId = getElementByIdInDocumentDeep(rootNode, spec.id);
       if (byId) return byId;
     } catch (e0) {}
     try {
       if (rootNode.querySelector) {
-        var q = rootNode.querySelector(
-          ".spl-quiz-exercise-sample, .spl-quiz-exercise-user, .spl-quiz-exercise"
-        );
+        var q = rootNode.querySelector(spec.legacySelector);
         if (q) return q;
       }
     } catch (e1) {}
@@ -238,7 +249,7 @@ require(["jquery"], function ($) {
       var j;
       for (j = 0; j < all.length; j++) {
         if (all[j].shadowRoot) {
-          var inner = findQuizRootLegacyInSubtree(all[j].shadowRoot);
+          var inner = findRootLegacyInSubtree(all[j].shadowRoot, spec);
           if (inner) return inner;
         }
       }
@@ -246,36 +257,11 @@ require(["jquery"], function ($) {
     return null;
   }
 
-  function findEditRootLegacyInSubtree(rootNode) {
-    if (!rootNode) return null;
-    try {
-      var byId = getElementByIdInDocumentDeep(rootNode, "spl-quiz-edit-root");
-      if (byId) return byId;
-    } catch (e0) {}
-    try {
-      if (rootNode.querySelector) {
-        var q = rootNode.querySelector(".spl-quiz-edit-root");
-        if (q) return q;
-      }
-    } catch (e1) {}
-    try {
-      var all = rootNode.querySelectorAll ? rootNode.querySelectorAll("*") : [];
-      var j;
-      for (j = 0; j < all.length; j++) {
-        if (all[j].shadowRoot) {
-          var inner2 = findEditRootLegacyInSubtree(all[j].shadowRoot);
-          if (inner2) return inner2;
-        }
-      }
-    } catch (e2) {}
-    return null;
-  }
-
-  function resolveSplQuizRootElement() {
+  function resolveRootElement(spec) {
     var merged = [];
     forEachDashboardDocument(function (doc) {
       try {
-        collectNodesWithIdDeep(doc, "spl-quiz-root", merged);
+        collectNodesWithIdDeep(doc, spec.id, merged);
       } catch (e) {}
     });
     var pv = pickVisibleRootCandidate(merged);
@@ -283,7 +269,7 @@ require(["jquery"], function ($) {
       if (pv.total > 1 || pv.fallback) {
         try {
           splQuizClientLog("diag_root_visible_pick", {
-            kind: "quiz",
+            kind: spec.kind,
             total: pv.total,
             pickedIndex: pv.index,
             fallback: !!pv.fallback,
@@ -296,41 +282,18 @@ require(["jquery"], function ($) {
     forEachDashboardDocument(function (doc) {
       if (found) return;
       try {
-        found = findQuizRootLegacyInSubtree(doc);
+        found = findRootLegacyInSubtree(doc, spec);
       } catch (e2) {}
     });
     return found;
   }
 
+  function resolveSplQuizRootElement() {
+    return resolveRootElement(QUIZ_ROOT_SPEC);
+  }
+
   function resolveSplQuizEditRootElement() {
-    var merged = [];
-    forEachDashboardDocument(function (doc) {
-      try {
-        collectNodesWithIdDeep(doc, "spl-quiz-edit-root", merged);
-      } catch (e) {}
-    });
-    var pv = pickVisibleRootCandidate(merged);
-    if (pv.el) {
-      if (pv.total > 1 || pv.fallback) {
-        try {
-          splQuizClientLog("diag_root_visible_pick", {
-            kind: "edit",
-            total: pv.total,
-            pickedIndex: pv.index,
-            fallback: !!pv.fallback,
-          });
-        } catch (ignoreP2) {}
-      }
-      return pv.el;
-    }
-    var found = null;
-    forEachDashboardDocument(function (doc) {
-      if (found) return;
-      try {
-        found = findEditRootLegacyInSubtree(doc);
-      } catch (e2) {}
-    });
-    return found;
+    return resolveRootElement(EDIT_ROOT_SPEC);
   }
 
   function getSplQuizRootJq($jq) {
@@ -349,42 +312,6 @@ require(["jquery"], function ($) {
 
   function getSplQuizEditRootEl() {
     return resolveSplQuizEditRootElement();
-  }
-
-  /** Intersection of getBoundingClientRect with viewport (visible portion) */
-  function intersectClientRectWithViewport(r) {
-    if (!r) return null;
-    var vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 0;
-    var vh = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 0;
-    var left = Math.max(r.left, 0);
-    var top = Math.max(r.top, 0);
-    var right = Math.min(r.right, vw);
-    var bottom = Math.min(r.bottom, vh);
-    if (right <= left || bottom <= top) return null;
-    return { left: left, top: top, right: right, bottom: bottom, width: right - left, height: bottom - top };
-  }
-
-  /**
-   * When the root sits under the title bar, rect top can be negative and
-   * hit-testing targets the dashboard header. Scroll panel into view.
-   */
-  function scrollSplQuizPanelIntoView(why) {
-    var root = null;
-    try {
-      if (isSplQuizEditViewUrl()) root = resolveSplQuizEditRootElement();
-      else root = resolveSplQuizRootElement();
-    } catch (e0) {}
-    if (!root) return;
-    try {
-      root.scrollIntoView({ block: "nearest", inline: "nearest" });
-    } catch (e1) {
-      try {
-        root.scrollIntoView(true);
-      } catch (e2) {}
-    }
-    try {
-      splQuizClientLog("diag_scroll_into_view", { why: String(why || "") });
-    } catch (e3) {}
   }
 
   /**
@@ -445,21 +372,6 @@ require(["jquery"], function ($) {
         walked: n,
       });
     } catch (e3) {}
-    try {
-      var br = root.getBoundingClientRect();
-      var oh = root.offsetHeight;
-      var ow = root.offsetWidth;
-      if (Math.abs(br.height - oh) > 80 || Math.abs(br.width - ow) > 80) {
-        splQuizClientLog("diag_root_layout_mismatch", {
-          why: String(why || ""),
-          bboxH: Math.round(br.height),
-          offsetH: oh,
-          bboxW: Math.round(br.width),
-          offsetW: ow,
-          hint: "Possible parent overflow/max-height clip; see diag_overflow_clip_repair",
-        });
-      }
-    } catch (e4) {}
   }
 
   /**
@@ -475,7 +387,6 @@ require(["jquery"], function ($) {
       else root = resolveSplQuizRootElement();
     } catch (e0) {}
     if (!root) return;
-    scrollSplQuizPanelIntoView(why);
     repairSplunkHtmlPanelOverflowClip(why);
     var fixed = 0;
     var depth = 0;
@@ -509,82 +420,6 @@ require(["jquery"], function ($) {
         walked: depth,
       });
     } catch (e4) {}
-  }
-
-  /**
-   * elementFromPoint at center of root∩viewport (avoid hitting only the title band).
-   */
-  function diagPointerHitThrough(why) {
-    var root = null;
-    try {
-      if (isSplQuizEditViewUrl()) root = resolveSplQuizEditRootElement();
-      else root = resolveSplQuizRootElement();
-    } catch (e0) {}
-    if (!root || !root.getBoundingClientRect) return;
-    var r = root.getBoundingClientRect();
-    if (r.width < 2 || r.height < 2) return;
-    var vis = intersectClientRectWithViewport(r);
-    if (!vis || vis.width < 2 || vis.height < 2) {
-      try {
-        splQuizClientLog("diag_element_from_point", {
-          why: String(why || ""),
-          note: "no_visible_intersection",
-          rootTop: Math.round(r.top),
-          rootH: Math.round(r.height),
-        });
-      } catch (e0b) {}
-      return;
-    }
-    var x = Math.floor(vis.left + vis.width * 0.5);
-    var y = Math.floor(vis.top + vis.height * 0.5);
-    try {
-      var hit = document.elementFromPoint(x, y);
-      var under = false;
-      try {
-        under = !!(hit && root.contains(hit));
-      } catch (e1) {}
-      var cls = "";
-      try {
-        cls =
-          hit && hit.className
-            ? String(hit.className)
-                .replace(/\s+/g, " ")
-                .slice(0, 180)
-            : "";
-      } catch (e2) {}
-      splQuizClientLog("diag_element_from_point", {
-        why: String(why || ""),
-        x: x,
-        y: y,
-        rootTop: Math.round(r.top),
-        visibleSlice: { w: Math.round(vis.width), h: Math.round(vis.height) },
-        hitTag: hit ? hit.tagName : "",
-        hitId: hit && hit.id ? String(hit.id).slice(0, 96) : "",
-        hitCls: cls,
-        underSplQuizRoot: under,
-      });
-    } catch (e3) {}
-  }
-
-  /** Hit-test after layout settles post-scrollIntoView */
-  function scheduleDiagPointerHitThrough(why) {
-    var w = String(why || "");
-    function run() {
-      try {
-        diagPointerHitThrough(w);
-      } catch (e0) {}
-    }
-    try {
-      if (window.requestAnimationFrame) {
-        window.requestAnimationFrame(function () {
-          window.requestAnimationFrame(run);
-        });
-      } else {
-        setTimeout(run, 32);
-      }
-    } catch (e1) {
-      setTimeout(run, 0);
-    }
   }
 
   /**
@@ -652,7 +487,6 @@ require(["jquery"], function ($) {
         splQuizClientLog("diag_preload_skip", { why: String(why || ""), reason: "no_preload_node" });
       } catch (e8) {}
       repairSplunkHtmlPanelPointerEvents(why);
-      scheduleDiagPointerHitThrough(why);
       return;
     }
     var i;
@@ -669,7 +503,6 @@ require(["jquery"], function ($) {
       splQuizClientLog("diag_preload_dismiss", { why: String(why || ""), count: list.length });
     } catch (e11) {}
     repairSplunkHtmlPanelPointerEvents(why);
-    scheduleDiagPointerHitThrough(why);
   }
 
   /**
@@ -1390,7 +1223,7 @@ require(["jquery"], function ($) {
     if (!util || typeof util.make_url !== "function" || !sid) return [];
     var enc = encodeURIComponent(sid);
     var owner = encodeURIComponent(getSplunkSessionOwner());
-    var app = encodeURIComponent(getPreferredSplunkAppId());
+    var app = encodeURIComponent(SPL_QUIZ_APP_ID);
     suffix = suffix || "";
     var nsRel = "/servicesNS/" + owner + "/" + app + "/search/jobs/" + enc + suffix;
     var glRel = "/services/search/jobs/" + enc + suffix;
@@ -1405,7 +1238,7 @@ require(["jquery"], function ($) {
   function searchJobsPostUrlCandidates(util) {
     if (!util || typeof util.make_url !== "function") return [];
     var owner = encodeURIComponent(getSplunkSessionOwner());
-    var app = encodeURIComponent(getPreferredSplunkAppId());
+    var app = encodeURIComponent(SPL_QUIZ_APP_ID);
     var a = "/servicesNS/" + owner + "/" + app + "/search/jobs";
     var b = "/services/search/jobs";
     return [
@@ -1459,6 +1292,22 @@ require(["jquery"], function ($) {
       urlLists.push(jobEndpointsForSid(util, cands[ci], "/results"));
     }
     var urls = uniqueUrls(urlLists);
+    /** One GET; resolves rows when non-empty, otherwise calls onEmpty (same path for HTTP failure). */
+    function getRows(url, outputMode, onRows, onEmpty) {
+      $.ajax({
+        url: url,
+        type: "GET",
+        dataType: "json",
+        data: { output_mode: outputMode, count: 10000 },
+        headers: splunkFormKeyHeader(),
+      })
+        .done(function (data) {
+          var rows = rowsFromToJsonPayload(data);
+          if (rows && rows.length > 0) onRows(rows);
+          else onEmpty();
+        })
+        .fail(onEmpty);
+    }
     function tryUrlIndex(idx) {
       if (idx >= urls.length) {
         splQuizClientLog("job_get_results_exhausted", { sidCandidates: cands.length });
@@ -1466,58 +1315,15 @@ require(["jquery"], function ($) {
         return;
       }
       var url = urls[idx];
-      $.ajax({
-        url: url,
-        type: "GET",
-        dataType: "json",
-        data: { output_mode: "json_rows", count: 10000 },
-        headers: splunkFormKeyHeader(),
-      })
-        .done(function (data) {
-          var rows = rowsFromToJsonPayload(data);
-          if (rows && rows.length > 0) {
-            dfd.resolve(rows);
-            return;
-          }
-          $.ajax({
-            url: url,
-            type: "GET",
-            dataType: "json",
-            data: { output_mode: "json", count: 10000 },
-            headers: splunkFormKeyHeader(),
-          })
-            .done(function (data2) {
-              var rows2 = rowsFromToJsonPayload(data2);
-              if (rows2 && rows2.length > 0) {
-                dfd.resolve(rows2);
-              } else {
-                tryUrlIndex(idx + 1);
-              }
-            })
-            .fail(function () {
-              tryUrlIndex(idx + 1);
-            });
-        })
-        .fail(function () {
-          $.ajax({
-            url: url,
-            type: "GET",
-            dataType: "json",
-            data: { output_mode: "json", count: 10000 },
-            headers: splunkFormKeyHeader(),
-          })
-            .done(function (data2) {
-              var rows2 = rowsFromToJsonPayload(data2);
-              if (rows2 && rows2.length > 0) {
-                dfd.resolve(rows2);
-              } else {
-                tryUrlIndex(idx + 1);
-              }
-            })
-            .fail(function () {
-              tryUrlIndex(idx + 1);
-            });
-        });
+      function next() {
+        tryUrlIndex(idx + 1);
+      }
+      function resolve(rows) {
+        dfd.resolve(rows);
+      }
+      getRows(url, "json_rows", resolve, function () {
+        getRows(url, "json", resolve, next);
+      });
     }
     tryUrlIndex(0);
     return dfd.promise();
@@ -1712,14 +1518,6 @@ require(["jquery"], function ($) {
     return [];
   }
 
-  /**
-   * This bundle is spl_quiz-only. If getCurrentApp() is search etc.,
-   * SearchManager runs in another app context and bundled transforms/lookups won't resolve.
-   */
-  function getPreferredSplunkAppId() {
-    return SPL_QUIZ_APP_ID;
-  }
-
   /** Oneshot for reads; outputlookup side effects must use SearchManager jobs. */
   function searchUsesOutputlookup(q) {
     return /\boutputlookup\b/i.test(String(q || ""));
@@ -1821,7 +1619,7 @@ require(["jquery"], function ($) {
       manager = new SearchManager(
         {
           id: smId,
-          app: getPreferredSplunkAppId(),
+          app: SPL_QUIZ_APP_ID,
           owner: getSplunkSessionOwner(),
           search: fullSearch,
           preview: false,
@@ -1978,15 +1776,6 @@ require(["jquery"], function ($) {
     }
 
     return d.promise();
-  }
-
-  function publicProblem(p) {
-    var rest = $.extend({}, p);
-    delete rest.referenceSpl;
-    delete rest.logPreviewSpl;
-    rest.hasReference = Boolean(p.referenceSpl);
-    rest.hasLogPreview = Boolean(p.logPreviewSpl);
-    return rest;
   }
 
   function escapeHtml(s) {
@@ -2518,10 +2307,6 @@ require(["jquery"], function ($) {
     return parts.join(" ");
   }
 
-  function buildClearLookupSearch(lookupName) {
-    return buildEmptyLookupOutputSearch(lookupName);
-  }
-
   /** Dropdown order: Beginner→Intermediate→Advanced, then id within category */
   function sortProblemsForUi(problems) {
     var categoryRank = {
@@ -2656,9 +2441,7 @@ require(["jquery"], function ($) {
     byId: {},
     current: null,
     busy: false,
-    problemsFromUserLookup: false,
     editorMode: null,
-    editorOriginalId: null,
     editorListIndex: null,
     problemsLoadSource: "",
     /** Quiz view only: "user" | "sample". null on edit view */
@@ -3126,11 +2909,10 @@ require(["jquery"], function ($) {
             return p.category === cat;
           })
           .forEach(function (p) {
-            var pub = publicProblem(p);
             $og.append(
               $("<option/>")
                 .val(p.id)
-                .text(pub.id + " — " + pub.title)
+                .text(p.id + " — " + p.title)
             );
           });
         $sel.append($og);
@@ -3204,7 +2986,6 @@ require(["jquery"], function ($) {
       var spl = buildOutputLookupSearch(list, SPL_QUIZ_LOOKUP_USER);
       runSearchSplunk(spl)
         .done(function () {
-          state.problemsFromUserLookup = true;
           updateLookupDataBanner("lookup_ok");
           applyProblemsData({ problems: list }, "lookup", {
             preserveSelectId: preserveSelectId,
@@ -3266,17 +3047,8 @@ require(["jquery"], function ($) {
       $list.append($wrap);
     }
 
-    function setCategoryFormFields(categoryVal) {
-      sl("#sl-ef-category").val(categoryVal != null ? String(categoryVal) : "");
-    }
-
-    function readCategoryFromForm() {
-      return String(sl("#sl-ef-category").val() || "").trim();
-    }
-
     function hideEditorForm() {
       state.editorMode = null;
-      state.editorOriginalId = null;
       state.editorListIndex = null;
       sl("#sl-editor-form").removeClass("visible");
       sl("#sl-editor-form-err").text("");
@@ -3284,11 +3056,10 @@ require(["jquery"], function ($) {
 
     function openEditorFormAdd() {
       state.editorMode = "add";
-      state.editorOriginalId = null;
       state.editorListIndex = null;
       sl("#sl-editor-form-title").text("New problem");
       sl("#sl-ef-id").prop("readonly", false).val("");
-      setCategoryFormFields("");
+      sl("#sl-ef-category").val("");
       sl("#sl-ef-title").val("");
       sl("#sl-ef-index").val("");
       sl("#sl-ef-statement").val("");
@@ -3304,11 +3075,10 @@ require(["jquery"], function ($) {
       var p = state.problems[idx];
       if (!p) return;
       state.editorMode = "edit";
-      state.editorOriginalId = p.id;
       state.editorListIndex = idx;
       sl("#sl-editor-form-title").text("Edit problem");
       sl("#sl-ef-id").prop("readonly", false).val(p.id);
-      setCategoryFormFields(p.category || "");
+      sl("#sl-ef-category").val(p.category || "");
       sl("#sl-ef-title").val(p.title || "");
       sl("#sl-ef-index").val(p.indexName || "");
       sl("#sl-ef-statement").val(p.statement || "");
@@ -3323,7 +3093,7 @@ require(["jquery"], function ($) {
     function collectEditorFormProblem() {
       return {
         id: String(sl("#sl-ef-id").val() || "").trim(),
-        category: readCategoryFromForm(),
+        category: String(sl("#sl-ef-category").val() || "").trim(),
         title: String(sl("#sl-ef-title").val() || "").trim(),
         indexName: String(sl("#sl-ef-index").val() || "").trim(),
         statement: String(sl("#sl-ef-statement").val() || ""),
@@ -3338,17 +3108,14 @@ require(["jquery"], function ($) {
       readLookupPromise(SPL_QUIZ_LOOKUP_USER)
         .done(function (probs) {
           if (probs && probs.length > 0) {
-            state.problemsFromUserLookup = true;
             updateLookupDataBanner("lookup_ok");
             applyProblemsData({ problems: probs }, "lookup", {});
           } else {
-            state.problemsFromUserLookup = false;
             updateLookupDataBanner("empty");
             applyProblemsData({ problems: [] }, "lookup_empty", {});
           }
         })
         .fail(function (err) {
-          state.problemsFromUserLookup = false;
           updateLookupDataBanner("error", err && err.message ? err.message : String(err));
           var msg = "Failed to load lookup: " + (err && err.message ? err.message : String(err));
           sl("#sl-editor-list").html('<p class="sl-empty">' + escapeHtml(msg) + "</p>");
@@ -3357,17 +3124,14 @@ require(["jquery"], function ($) {
       readLookupPromise(SPL_QUIZ_LOOKUP_USER)
         .done(function (probs) {
           if (probs && probs.length > 0) {
-            state.problemsFromUserLookup = true;
             updateQuizExerciseBanner("user_lookup_ok");
             applyProblemsData({ problems: probs }, "lookup", {});
           } else {
-            state.problemsFromUserLookup = false;
             updateQuizExerciseBanner("user_empty");
             applyProblemsData({ problems: [] }, "lookup_empty", {});
           }
         })
         .fail(function (err) {
-          state.problemsFromUserLookup = false;
           updateQuizExerciseBanner("user_lookup_error", {
             msg: err && err.message ? err.message : String(err),
           });
@@ -3376,7 +3140,6 @@ require(["jquery"], function ($) {
     } else {
       readLookupPromise(SPL_QUIZ_LOOKUP_SAMPLE)
         .done(function (probs) {
-          state.problemsFromUserLookup = false;
           if (probs && probs.length > 0) {
             updateQuizExerciseBanner("sample", {});
             applyProblemsData({ problems: probs }, "sample_lookup", {});
@@ -3386,7 +3149,6 @@ require(["jquery"], function ($) {
           }
         })
         .fail(function (err) {
-          state.problemsFromUserLookup = false;
           var detail = err && err.message ? err.message : String(err);
           var msg = "Failed to load sample lookup: " + detail;
           updateQuizExerciseBanner("sample_lookup_error", { msg: detail });
@@ -3409,9 +3171,8 @@ require(["jquery"], function ($) {
         return;
       }
       setBusy(true);
-      runSearchSplunk(buildClearLookupSearch(SPL_QUIZ_LOOKUP_USER))
+      runSearchSplunk(buildEmptyLookupOutputSearch(SPL_QUIZ_LOOKUP_USER))
         .done(function () {
-          state.problemsFromUserLookup = true;
           updateLookupDataBanner("empty");
           applyProblemsData({ problems: [] }, "lookup_empty", { preserveSelectId: null });
           renderEditorList();
@@ -3621,78 +3382,55 @@ require(["jquery"], function ($) {
      * (The script is tied to the dashboard, but panel DOM can appear asynchronously.)
      */
     function scheduleDomStabilizePass() {
-      var delays = [200, 600, 1600, 4000];
-      var hi;
-      for (hi = 0; hi < delays.length; hi++) {
-        (function (ms) {
-          setTimeout(function () {
-            try {
-              if (isSplQuizEditViewUrl()) {
-                var elE = resolveSplQuizEditRootElement();
-                var curE = editScope$ && editScope$.get(0);
-                if (!elE) return;
-                var rE = elE.getBoundingClientRect();
-                var rCurE =
-                  curE && curE.isConnected ? curE.getBoundingClientRect() : { width: 0, height: 0 };
-                var aE = rE.width * rE.height;
-                var aCurE = rCurE.width * rCurE.height;
-                if (elE !== curE || (aCurE < 4 && aE >= 400)) {
-                  splQuizClientLog("diag_dom_stabilize_rebind", {
-                    view: "edit",
-                    afterMs: ms,
-                    areaNew: Math.round(aE),
-                    areaOld: Math.round(aCurE),
-                  });
-                  editScope$ = $(elE);
-                  reconcileQuizExerciseDom();
-                  if (state.problems && state.problems.length) {
-                    applyProblemsData(
-                      { problems: state.problems.slice() },
-                      state.problemsLoadSource || "stabilize",
-                      {}
-                    );
-                  }
-                }
-                return;
-              }
-              var el = resolveSplQuizRootElement();
-              var cur = quizScope$ && quizScope$.get(0);
-              if (!el) return;
-              var rN = el.getBoundingClientRect();
-              var rC = cur && cur.isConnected ? cur.getBoundingClientRect() : { width: 0, height: 0 };
-              var aN = rN.width * rN.height;
-              var aC = rC.width * rC.height;
-              if (el !== cur || (aC < 4 && aN >= 400) || (el === cur && aC < 4 && aN > aC)) {
-                splQuizClientLog("diag_dom_stabilize_rebind", {
-                  view: "quiz",
-                  afterMs: ms,
-                  areaNew: Math.round(aN),
-                  areaOld: Math.round(aC),
-                  sameEl: el === cur,
-                });
-                quizScope$ = $(el);
-                reconcileQuizExerciseDom();
-                if (state.problems && state.problems.length) {
-                  applyProblemsData(
-                    { problems: state.problems.slice() },
-                    state.problemsLoadSource || "stabilize",
-                    {
-                      preserveSelectId:
-                        state.current && state.current.id ? state.current.id : null,
-                    }
-                  );
-                }
-              }
-            } catch (eSt) {
-              try {
-                splQuizClientLog("diag_dom_stabilize_err", {
-                  msg: eSt && eSt.message ? String(eSt.message) : String(eSt),
-                });
-              } catch (ignoreSe) {}
-            }
-          }, ms);
-        })(delays[hi]);
+      var onEdit = isSplQuizEditViewUrl();
+      function visibleArea(node) {
+        if (!node || !node.isConnected || !node.getBoundingClientRect) return 0;
+        var r = node.getBoundingClientRect();
+        return r.width * r.height;
       }
+      function stabilizeOnce(ms) {
+        var el = onEdit ? resolveSplQuizEditRootElement() : resolveSplQuizRootElement();
+        if (!el) return;
+        var scope = onEdit ? editScope$ : quizScope$;
+        var cur = scope && scope.get(0);
+        var areaNew = visibleArea(el);
+        var areaOld = visibleArea(cur);
+        /* Rebind on a different node, or when the bound node is collapsed and a laid-out one exists. */
+        if (el === cur && !(areaOld < 4 && areaNew > areaOld)) return;
+        splQuizClientLog("diag_dom_stabilize_rebind", {
+          view: onEdit ? "edit" : "quiz",
+          afterMs: ms,
+          areaNew: Math.round(areaNew),
+          areaOld: Math.round(areaOld),
+          sameEl: el === cur,
+        });
+        if (onEdit) editScope$ = $(el);
+        else quizScope$ = $(el);
+        reconcileQuizExerciseDom();
+        if (state.problems && state.problems.length) {
+          applyProblemsData(
+            { problems: state.problems.slice() },
+            state.problemsLoadSource || "stabilize",
+            onEdit
+              ? {}
+              : { preserveSelectId: state.current && state.current.id ? state.current.id : null }
+          );
+        }
+      }
+      var delays = [200, 600, 1600, 4000];
+      delays.forEach(function (ms) {
+        setTimeout(function () {
+          try {
+            stabilizeOnce(ms);
+          } catch (eSt) {
+            try {
+              splQuizClientLog("diag_dom_stabilize_err", {
+                msg: eSt && eSt.message ? String(eSt.message) : String(eSt),
+              });
+            } catch (ignoreSe) {}
+          }
+        }, ms);
+      });
     }
     scheduleDomStabilizePass();
     dismissSplunkEnterprisePreloadOverlay("init_end");
@@ -3853,19 +3591,10 @@ require(["jquery"], function ($) {
         });
         mo.observe(document.documentElement, { childList: true, subtree: true });
       } catch (e1) {}
+      /* Polling also covers readystatechange / pageshow, which MutationObserver can miss. */
       try {
         pollIv = setInterval(attempt, 280);
       } catch (e2) {}
-      try {
-        window.addEventListener("pageshow", function () {
-          attempt();
-        });
-      } catch (e3) {}
-      try {
-        document.addEventListener("readystatechange", function () {
-          attempt();
-        });
-      } catch (e4) {}
       try {
         var ifs0 = document.getElementsByTagName("iframe");
         var j;
